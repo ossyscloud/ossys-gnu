@@ -67,7 +67,7 @@
       "name": "XPlanet",
       "purpose": "The Earth as it is now, by xplanet",
       "author": "OSSys; xplanet by Hari Nair (GPL-2.0-or-later)",
-      "licence": "BSD-3-Clause",
+      "licence": "GPL-3.0-or-later",
       "version": "0.1.0",
       "sprite": "!xplanet"
     }

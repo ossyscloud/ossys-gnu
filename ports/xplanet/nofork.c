@@ -1,4 +1,4 @@
-/* fork for xplanet, built with -ossys-sjlj (OSSys's own; BSD-3-Clause).
+/* fork for xplanet, built with -ossys-sjlj (OSSys's own; GPL-3.0-or-later).
  *
  * Such a program has no Asyncify, so it cannot fork, and ossys-cc refuses the link if the C library's fork
  * is in it. xplanet forks only for its -fork option (to go into the background); this fork, linked in place

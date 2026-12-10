@@ -9,7 +9,7 @@ Required: the base needs bash, coreutils and git to run.
 
 Licence: GPL (each recipe's program's own: GPL-3.0-or-later for most, GPL-2.0-only
 for git and nx-libs, and the others as each gives it). NOTICE says which files are under which
-licence; the recipes and tests are OSSys's own, BSD-3-Clause.
+licence; OSSys's own files here (the recipes, the scripts, the applications and the tests) are under GPL-3.0-or-later, as the component is.
 
 Required: every build of OSSys has it. It builds on the base.
 
