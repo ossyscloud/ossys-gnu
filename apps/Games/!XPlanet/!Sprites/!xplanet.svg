@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">
+<defs>
+<radialGradient id="sea" cx="0.38" cy="0.35" r="0.75"><stop offset="0" stop-color="#5aa7e8"/><stop offset="1" stop-color="#1b4f9a"/></radialGradient>
+<linearGradient id="night" x1="0" y1="0" x2="1" y2="0"><stop offset="0.48" stop-color="#000814" stop-opacity="0"/><stop offset="0.62" stop-color="#000814" stop-opacity="0.82"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="34" height="34" rx="4" fill="#0b1026"/>
+<circle cx="6" cy="6" r="0.8" fill="#fff"/><circle cx="29" cy="5" r="0.6" fill="#fff"/><circle cx="30" cy="28" r="0.7" fill="#fff"/><circle cx="4" cy="27" r="0.5" fill="#fff"/>
+<circle cx="17" cy="17" r="13" fill="url(#sea)"/>
+<path d="M9 9 Q13 7 15 10 Q14 14 11 14 Q9 17 10 20 Q7 18 7 14 Z" fill="#4f9a3c"/>
+<path d="M17 12 Q21 10 24 12 Q22 15 23 18 Q21 22 18 24 Q16 20 17 17 Q15 15 17 12 Z" fill="#c9a55a"/>
+<path d="M20 26 Q24 25 26 27 Q23 29 20 28 Z" fill="#e9eef2"/>
+<circle cx="17" cy="17" r="13" fill="url(#night)"/>
+<circle cx="25" cy="15" r="0.6" fill="#ffd36b"/><circle cx="23" cy="20" r="0.5" fill="#ffd36b"/><circle cx="26" cy="21" r="0.5" fill="#ffd36b"/>
+<circle cx="17" cy="17" r="13" fill="none" stroke="#9fd0ff" stroke-opacity="0.6"/>
+</svg>

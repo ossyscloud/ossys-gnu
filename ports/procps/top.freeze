@@ -1,0 +1,17 @@
+# The wait-path list of top: the functions on its stack at its waits, recorded by
+# node packages/cli/src/freeze-list.ts .cache/ports/procps-ng-4.0.7/src/top/top --seconds 6 --type 'h|x' --list components/ossys-gnu/ports/procps/top.freeze --as /tmp/bin/top -- /bin/env TERM=xterm /tmp/bin/top -d 1. Only these are instrumented with Asyncify.
+__clock_nanosleep
+__libc_start_main
+__main_void
+__ossys_signalled
+__syscall_cp
+_start
+iokey
+keys_global
+libc_start_main_stage2
+main
+nanosleep
+pselect
+sccp
+start_main
+usleep

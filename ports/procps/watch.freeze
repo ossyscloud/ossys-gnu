@@ -1,0 +1,16 @@
+# The wait-path list of watch: the functions on its stack at its waits, recorded by
+# node packages/cli/src/freeze-list.ts .cache/ports/procps-ng-4.0.7/src/watch --seconds 6 --list components/ossys-gnu/ports/procps/watch.freeze --as /tmp/bin/watch -- /bin/env TERM=xterm /tmp/bin/watch -n 1 date. Only these are instrumented with Asyncify.
+__libc_start_main
+__main_void
+__ossys_signalled
+__stdio_read
+__syscall_cp
+__uflow
+_start
+getc
+getmb
+libc_start_main_stage2
+main
+sccp
+select
+start_main

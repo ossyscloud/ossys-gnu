@@ -1,0 +1,24 @@
+Missing includes: Log.h uses pthread mutexes and keys without <pthread.h>, and Proxy.cpp uses
+std::nothrow without <new>. With glibc and libstdc++ other headers bring both in by accident;
+with musl and libc++ they do not. (Upstreamable as it stands.)
+
+--- a/nxcomp/src/Log.h
++++ b/nxcomp/src/Log.h
+@@ -38,6 +38,7 @@
+ #include <signal.h>
+ #include <assert.h>
+ #include <stack>
++#include <pthread.h>
+ 
+ /** Log severity level */
+ enum NXLogLevel
+--- a/nxcomp/src/Proxy.cpp
++++ b/nxcomp/src/Proxy.cpp
+@@ -35,6 +35,7 @@
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <signal.h>
++#include <new>
+ 
+ #ifdef ANDROID
+ #include <netinet/in.h>

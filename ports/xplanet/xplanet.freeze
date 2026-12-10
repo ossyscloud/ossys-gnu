@@ -1,0 +1,26 @@
+# The wait-path list of xplanet: the functions on its stack at its waits, recorded by
+# node packages/cli/src/freeze-list.ts .cache/ports/xplanet_1.3.1.orig/src/xplanet --seconds 20 --list components/ossys-gnu/ports/xplanet/xplanet.freeze --as /tmp/bin/xplanet -- /usr/bin/xstart /tmp/bin/xplanet -window -wait 30 -geometry 300x300. Only these are instrumented with Asyncify.
+TimerX11::Sleep()
+TimerX11::SleepForTime(long long)
+XCheckTypedWindowEvent
+_XEventsQueued
+_XFlush
+__clock_nanosleep
+__libc_start_main
+__main_void
+__ossys_signalled
+__syscall_cp
+_start
+_xcb_in_read
+libc_start_main_stage2
+main
+nanosleep
+poll_for_event
+poll_for_next_event
+poll_for_response
+recvmsg
+sccp
+start_main
+usleep
+xcb_poll_for_event
+xcb_poll_for_reply64

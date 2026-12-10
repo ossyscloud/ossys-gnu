@@ -1,0 +1,75 @@
+{
+  "format": "ossys-res",
+  "version": 1,
+  "objects": {
+    "menu": {
+      "class": "Menu",
+      "title": "XPlanet",
+      "entries": [
+        {
+          "name": "info",
+          "text": "Info",
+          "submenu": "info"
+        },
+        {
+          "name": "view",
+          "text": "View",
+          "submenu": "views",
+          "separator": true
+        },
+        {
+          "name": "refresh",
+          "text": "Refresh",
+          "event": "refresh",
+          "keys": "F5"
+        },
+        {
+          "name": "backdrop",
+          "text": "Set as background",
+          "event": "backdrop",
+          "separator": true
+        },
+        {
+          "name": "quit",
+          "text": "Quit",
+          "event": "quit"
+        }
+      ]
+    },
+    "views": {
+      "class": "Menu",
+      "title": "View",
+      "entries": [
+        {
+          "name": "earth",
+          "text": "Earth, day and night",
+          "event": "view"
+        },
+        {
+          "name": "sun",
+          "text": "From the Sun",
+          "event": "view"
+        },
+        {
+          "name": "moon",
+          "text": "From the Moon",
+          "event": "view"
+        },
+        {
+          "name": "map",
+          "text": "Rectangular map",
+          "event": "view"
+        }
+      ]
+    },
+    "info": {
+      "class": "ProgInfo",
+      "name": "XPlanet",
+      "purpose": "The Earth as it is now, by xplanet",
+      "author": "OSSys; xplanet by Hari Nair (GPL-2.0-or-later)",
+      "licence": "BSD-3-Clause",
+      "version": "0.1.0",
+      "sprite": "!xplanet"
+    }
+  }
+}

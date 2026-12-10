@@ -1,0 +1,39 @@
+{
+  "name": "ossys-gnu",
+  "licence": "GPL-3.0-or-later",
+  "required": true,
+  "needs": [
+    "ossys"
+  ],
+  "ports": [
+    "bash",
+    "coreutils",
+    "grep",
+    "sed",
+    "findutils",
+    "gzip",
+    "tar",
+    "git",
+    "nx-libs",
+    "make",
+    "xplanet",
+    "diffutils",
+    "patch",
+    "which",
+    "tree",
+    "procps",
+    "psmisc",
+    "rsync",
+    "wget",
+    "lynx",
+    "neomutt"
+  ],
+  "apps": [
+    "Games/!XPlanet"
+  ],
+  "bundles": [],
+  "iconsets": [],
+  "tests": [
+    "tests/tools.test.ts"
+  ]
+}
