@@ -136,7 +136,7 @@ describe.skipIf(!ready)("the everyday tools", () => {
     ].join("\n"))).toBe("a=1,again=1,nano=1,tmux=2 5050 9 -3 18446744073709551615\nHELLO, WORLD a9993e364706816aba3e25717850c26c9cd0d89d\n$VAR1 = {\n  'a' => [\n    1,\n    'two'\n  ]\n};\nchild 5 backticks\ncaught 42\nsystem 3\ny\nz\n");
   }, 60_000);
 
-  it.skipIf(!terminal)("nano edits and saves a file in a pseudo-terminal; screen runs detached, takes a command, and detaches", async () => {
+  it.skipIf(!terminal)("nano edits and saves a file in a pseudo-terminal; screen runs detached, takes a command, follows a window's flow control, and detaches", async () => {
     // A system of its own, with the image's /etc/passwd (screen names its socket directory after the user; ps, above,
     // shows numbers where there is none).
     const f = files();
@@ -158,13 +158,16 @@ describe.skipIf(!ready)("the everyday tools", () => {
       // of tmux (a terminal of its own) and detached with its keys.
       "screen -dmS s && w \"screen -ls | grep -q '[0-9]\\.s'\"; screen -ls | grep -c Detached",
       "screen -S s -X stuff 'echo $((6*7))\\n'; w \"screen -S s -X hardcopy /tmp/h && grep -q '^42' /tmp/h\" && echo 42",
+      // (Packet mode: screen's automatic flow control follows the window's program turning IXON off and on.)
+      "screen -S s -X stuff 'stty -ixon\\n'; w \"screen -S s -Q info | grep -q '(-)flow'\" && echo noflow",
+      "screen -S s -X stuff 'stty ixon\\n'; w \"screen -S s -Q info | grep -q '(+)flow'\" && echo flow",
       "screen -S s -X quit; w \"screen -ls | grep -q 'No Sockets'\" && echo quit",
       "tmux new-session -d -s o -x 60 -y 10 'screen -S a; echo screen=$? > sdone; sleep 30'",
       "w \"screen -ls | grep -q Attached\"; tmux send-keys -t o 'echo $TERM' Enter",
       "w \"tmux capture-pane -p -t o | grep -q '^screen$'\"; tmux send-keys -t o C-a d",
       "w '[ -f sdone ]'; cat sdone; screen -ls | grep -c Detached; screen -S a -X quit; tmux kill-server",
     ].join("\n"), t);
-    expect(shown).toBe(" GNU nano 9.4 f.py\ncoloured\nnano=0\ny = 2\ndef f(): pass\n1\n42\nquit\nscreen=0\n1\n");
+    expect(shown).toBe(" GNU nano 9.4 f.py\ncoloured\nnano=0\ny = 2\ndef f(): pass\n1\n42\nnoflow\nflow\nquit\nscreen=0\n1\n");
   }, 120_000);
 
   it.skipIf(!xplanet)("xplanet renders the Earth lit as it is at a given time and now, whatever the time zone", async () => {

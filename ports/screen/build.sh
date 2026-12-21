@@ -10,12 +10,10 @@
 # One change of ours, to screen.c (under screen's licence; ossys/changes.diff): screen makes /tmp/screens with
 # mode 1777 when it is missing, and the umask takes the group's and others' write bits away, so every later run
 # stopped at "Directory '/tmp/screens' must have mode 777."; the mode is now set again after the directory is
-# made, as when a system's start makes it. Built without packet mode: OSSys's pseudo-terminals have no TIOCPKT
-# (docs/ref/posix.md), and screen, which turns it on for every window when the C library defines it, gave up on
-# the window ("could not find a PTY"); its code for systems without it is used (ossys-nopkt.h, written below and
-# given to every file, takes the name away), so screen does not see a program in a window stop and start its
-# output with ^S and ^Q, and takes those keys itself only by its own flow setting (C-a f). Left out: PAM (screen's lock (C-a x) asks for the password of the
-# user's account, which OSSys has not: it fails), utmp, telnet. Terminal descriptions: the ncurses port's library,
+# made, as when a system's start makes it. Packet mode (TIOCPKT) is on for every window's pseudo-terminal, as on
+# Linux, so screen hears when a program in a window turns ^S and ^Q flow control on or off (its automatic flow
+# setting). Left out: PAM (screen's lock (C-a x) asks for the password of the user's account, which OSSys has not:
+# it fails), utmp, telnet. Terminal descriptions: the ncurses port's library,
 # with screen and screen-256color from the tmux recipe's /usr/share/terminfo (TERM inside a window is screen).
 source "${OSSYS_ROOT:?the base checkout: pnpm ports sets it}/toolchains/ports/lib.sh"
 up_to_date screen "$(port ncurses)/build.sh" && [ -x "$out/usr/bin/screen" ] && exit 0
@@ -37,10 +35,9 @@ edit("screen.c", """				if (mkdir(SocketDir, n) == -1)
 				/* OSSys: the mode asked, whatever the umask: it is checked at every later start. */
 				(void)chmod(SocketDir, n);""")
 PATCH
-printf '/* OSSys: no packet mode on its pseudo-terminals: screen takes its code for systems without TIOCPKT. */\n#include <sys/ioctl.h>\n#undef TIOCPKT\n' > ossys-nopkt.h
 quietly configure.log ./configure "${host_args[@]}" --prefix=/usr --sysconfdir=/etc --disable-pam \
   --enable-socket-dir=/tmp/screens --with-system_screenrc=/etc/screenrc \
-  CFLAGS="-O2" CPPFLAGS="-include $src/ossys-nopkt.h -I$ports/dev/include -I$ports/dev/include/ncursesw" LDFLAGS="-L$ports/dev/lib" LIBS="-lncursesw"
+  CFLAGS="-O2" CPPFLAGS="-I$ports/dev/include -I$ports/dev/include/ncursesw" LDFLAGS="-L$ports/dev/lib" LIBS="-lncursesw"
 grep -q '^#define SOCKET_DIR "/tmp/screens"' config.h || { echo "port: screen: no socket directory configured" >&2; exit 1; }
 quietly build.log make -j"$(nproc)" screen
 install -D -m 755 screen "$out/usr/bin/screen"
@@ -68,8 +65,7 @@ GNU Screen is free software under the GNU General Public License, version 3 or (
 OSSys changed one file of the release, screen.c: the global socket directory is given its mode again after screen
 makes it, as the umask had taken bits from it that screen checks at every later start (ossys/changes.diff).
 It was configured and compiled by ossys/build.sh (OSSys's components/ossys-gnu/ports/screen/build.sh, copied here),
-which gives the configuration: sockets in /tmp/screens; no PAM, utmp or telnet; every file compiled with a header
-that takes TIOCPKT away, as OSSys's pseudo-terminals have no packet mode (screen's code for systems without it).
+which gives the configuration: sockets in /tmp/screens; no PAM, utmp or telnet.
 
 Compiled for WebAssembly by OSSys's ossys-cc (clang and wasm-ld of wasi-sdk 34.0, then Binaryen passes over the
 linked program: a check for signals in its loops, and Asyncify, as it forks), and statically linked with:
