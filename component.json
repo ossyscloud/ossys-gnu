@@ -28,7 +28,8 @@
     "lynx",
     "neomutt",
     "nano",
-    "screen"
+    "screen",
+    "perl"
   ],
   "apps": [
     "Games/!XPlanet"

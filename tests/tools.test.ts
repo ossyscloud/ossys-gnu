@@ -1,4 +1,4 @@
-// ossys-gnu's everyday tools (diffutils, patch, procps, psmisc, rsync, wget, Lynx, xplanet, nano, screen), each run once on the whole
+// ossys-gnu's everyday tools (diffutils, patch, procps, psmisc, rsync, wget, Lynx, xplanet, nano, screen, perl), each run once on the whole
 // stack in Node. Moved from the base's packages/personalities/test/tools.test.ts with the split.
 // Skipped if they are not built (pnpm ports).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -27,6 +27,10 @@ const xplanetData = () => xplanet ? ["usr/bin/xplanet", ...under("usr/share/xpla
 const terminal = built("usr/bin/tmux") && built("usr/bin/nano") && built("usr/bin/screen");
 const terminalFiles = () => terminal ? ["usr/bin/tmux", "usr/bin/nano", "usr/bin/screen", "etc/nanorc", ...under("usr/share/terminfo/"), ...under("usr/share/nano/")] : [];
 
+// perl, with the modules of its library the test uses (each file is fetched only when read in the image too).
+const PERL_LIB = ["Carp", "Digest/base", "Exporter", "Tie/Hash", "XSLoader", "bytes", "constant", "integer", "overloading", "strict", "vars",
+  "warnings", "warnings/register", ...["Cwd", "Data/Dumper", "Digest/SHA", "Fcntl", "List/Util", "POSIX"].map((m) => `linux-64int/${m}`)]
+  .map((m) => `usr/lib/perl5/5.44.0/${m}.pm`);
 function files(): Record<string, URL> {
   const f: Record<string, URL> = {};
   for (const name of ["bash", "sh", "grep", "sed", "awk", "tar", "gzip"]) f[`bin/${name}`] = new URL(`bin/${name}`, out);
@@ -34,7 +38,7 @@ function files(): Record<string, URL> {
   for (const name of [...BIN, "ps"]) f[`bin/${name}`] = new URL(`bin/${name}`, out);
   for (const name of USR_BIN) f[`usr/bin/${name}`] = new URL(`usr/bin/${name}`, out);
   f["usr/share/misc/magic.mgc"] = new URL("usr/share/misc/magic.mgc", out);
-  for (const p of [...MAIL_WEB, ...xplanetData()]) if (existsSync(new URL(p, out))) f[p] = new URL(p, out);
+  for (const p of [...MAIL_WEB, ...xplanetData(), "usr/bin/perl", ...PERL_LIB]) if (existsSync(new URL(p, out))) f[p] = new URL(p, out);
   return f;
 }
 
@@ -115,6 +119,21 @@ describe.skipIf(!ready)("the everyday tools", () => {
   it.skipIf(!built("usr/bin/lynx"))("lynx dumps a local page as text", async () => {
     const shown = await bash("printf '<title>T</title><h1>Hello</h1><p>one <a href=\"b.html\">two</a></p>' > p.html; lynx -dump p.html; echo status=$?");
     expect(shown.replace(/^ +/gm, "")).toBe("Hello\n\none [1]two\n\nReferences\n\n1. file:///tmp/b.html\nstatus=0\n");
+  }, 60_000);
+
+  it.skipIf(!built("usr/bin/perl"))("perl runs a regular expression, its static extensions and modules, and starts programs", async () => {
+    expect(await bash([
+      "cat > p.pl <<'EOF'",
+      "use strict; use warnings; use List::Util qw(sum max); use POSIX qw(floor); use Data::Dumper; use Digest::SHA qw(sha1_hex);",
+      "$Data::Dumper::Sortkeys = $Data::Dumper::Indent = 1;",
+      "my %n; $n{$+{w}}++ while 'tmux 3.8a, nano 9.4, tmux again' =~ /(?<w>[a-z]+)/g;",
+      "print join(',', map { \"$_=$n{$_}\" } sort keys %n), ' ', sum(1..100), ' ', max(3, 9, 4), ' ', floor(-2.5), ' ', ~0, \"\\n\";",
+      "(my $s = 'Hello, World') =~ s/(\\w+)/\\U$1/g; print \"$s \", sha1_hex('abc'), \"\\n\", Dumper({ a => [1, 'two'] });",
+      "my $kid = fork // die; exit 5 if !$kid; waitpid($kid, 0); print 'child ', $? >> 8, ' ', `echo backticks`;",
+      "eval { die { code => 42 } }; print \"caught $@->{code}\\n\"; system('exit 3;'); print 'system ', $? >> 8, \"\\n\";",
+      "EOF",
+      "perl p.pl; perl -le 'print for grep { !(/^#/) } split /\\n/, qq{#x\\ny\\nz}'",
+    ].join("\n"))).toBe("a=1,again=1,nano=1,tmux=2 5050 9 -3 18446744073709551615\nHELLO, WORLD a9993e364706816aba3e25717850c26c9cd0d89d\n$VAR1 = {\n  'a' => [\n    1,\n    'two'\n  ]\n};\nchild 5 backticks\ncaught 42\nsystem 3\ny\nz\n");
   }, 60_000);
 
   it.skipIf(!terminal)("nano edits and saves a file in a pseudo-terminal; screen runs detached, takes a command, and detaches", async () => {

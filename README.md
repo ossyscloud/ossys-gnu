@@ -3,7 +3,7 @@
 The GNU userland and the other GPL programs the base needs: a component of
 OSSys. It holds bash, coreutils, grep, sed,
 findutils, gzip, tar, diffutils, patch, make, which, tree, procps, psmisc,
-rsync, wget, git, Lynx, NeoMutt, nano, GNU Screen, nx-libs (nxproxy), xplanet, and the build
+rsync, wget, git, Lynx, NeoMutt, nano, GNU Screen, Perl, nx-libs (nxproxy), xplanet, and the build
 machine's GNU Autotools (autotools, run by other recipes when they need it).
 Required: the base needs bash, coreutils and git to run.
 
