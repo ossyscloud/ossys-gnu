@@ -26,12 +26,16 @@
     "rsync",
     "wget",
     "lynx",
-    "neomutt"
+    "neomutt",
+    "nano",
+    "screen"
   ],
   "apps": [
     "Games/!XPlanet"
   ],
-  "bundles": [],
+  "bundles": [
+    "usr/share/nano"
+  ],
   "iconsets": [],
   "tests": [
     "tests/tools.test.ts"

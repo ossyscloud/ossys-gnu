@@ -1,4 +1,4 @@
-// ossys-gnu's everyday tools (diffutils, patch, procps, psmisc, rsync, wget, Lynx, xplanet), each run once on the whole
+// ossys-gnu's everyday tools (diffutils, patch, procps, psmisc, rsync, wget, Lynx, xplanet, nano, screen), each run once on the whole
 // stack in Node. Moved from the base's packages/personalities/test/tools.test.ts with the split.
 // Skipped if they are not built (pnpm ports).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -22,6 +22,10 @@ function under(dir: string): string[] {
 // xplanet, with its data (the Earth's maps, its configuration and font).
 const xplanet = built("usr/bin/xplanet");
 const xplanetData = () => xplanet ? ["usr/bin/xplanet", ...under("usr/share/xplanet/")] : [];
+
+// nano and screen, driven in the base's tmux, with the terminal descriptions it installs; nano's syntax definitions.
+const terminal = built("usr/bin/tmux") && built("usr/bin/nano") && built("usr/bin/screen");
+const terminalFiles = () => terminal ? ["usr/bin/tmux", "usr/bin/nano", "usr/bin/screen", "etc/nanorc", ...under("usr/share/terminfo/"), ...under("usr/share/nano/")] : [];
 
 function files(): Record<string, URL> {
   const f: Record<string, URL> = {};
@@ -112,6 +116,37 @@ describe.skipIf(!ready)("the everyday tools", () => {
     const shown = await bash("printf '<title>T</title><h1>Hello</h1><p>one <a href=\"b.html\">two</a></p>' > p.html; lynx -dump p.html; echo status=$?");
     expect(shown.replace(/^ +/gm, "")).toBe("Hello\n\none [1]two\n\nReferences\n\n1. file:///tmp/b.html\nstatus=0\n");
   }, 60_000);
+
+  it.skipIf(!terminal)("nano edits and saves a file in a pseudo-terminal; screen runs detached, takes a command, and detaches", async () => {
+    // A system of its own, with the image's /etc/passwd (screen names its socket directory after the user; ps, above,
+    // shows numbers where there is none).
+    const f = files();
+    for (const p of terminalFiles()) f[p] = new URL(p, out);
+    for (const name of ["passwd", "group"]) f[`etc/${name}`] = new URL(`etc/${name}`, imageRoot);
+    const t = await bootStack(f, {}, { mounts: "/=memfs /dev=devfs /proc=procfs" });
+    const shown = await bash([
+      "export HOME=/tmp TERM=xterm-256color; printf 'def f(): pass\\n' > f.py",
+      // w: waits up to 10 s for a condition, saying which if it never comes.
+      "w() { for i in $(seq 100); do eval \"$1\" && return 0; sleep 0.1; done; echo \"never: $1\"; }",
+      "tmux new-session -d -s n -x 60 -y 12 'nano f.py; echo nano=$? > done'",
+      "w \"tmux capture-pane -p -t n | grep -q 'Read 1 line'\"; tmux capture-pane -p -t n | head -1 | tr -s ' '",
+      // (Coloured by python.nanorc, which /etc/nanorc includes: the pane holds colour escapes.)
+      "tmux capture-pane -e -p -t n | sed -n 2p | grep -q $'\\e\\\\[3' && echo coloured",
+      "tmux send-keys -t n 'y = 2' Enter C-o; w \"tmux capture-pane -p -t n | grep -q 'Write to File'\"",
+      "tmux send-keys -t n Enter; w \"tmux capture-pane -p -t n | grep -q 'Wrote 2 lines'\"; tmux send-keys -t n C-x",
+      "w '[ -f done ]'; cat done f.py",
+      // screen: detached, a command stuffed into its window, the window's text written out; then attached from a pane
+      // of tmux (a terminal of its own) and detached with its keys.
+      "screen -dmS s && w \"screen -ls | grep -q '[0-9]\\.s'\"; screen -ls | grep -c Detached",
+      "screen -S s -X stuff 'echo $((6*7))\\n'; w \"screen -S s -X hardcopy /tmp/h && grep -q '^42' /tmp/h\" && echo 42",
+      "screen -S s -X quit; w \"screen -ls | grep -q 'No Sockets'\" && echo quit",
+      "tmux new-session -d -s o -x 60 -y 10 'screen -S a; echo screen=$? > sdone; sleep 30'",
+      "w \"screen -ls | grep -q Attached\"; tmux send-keys -t o 'echo $TERM' Enter",
+      "w \"tmux capture-pane -p -t o | grep -q '^screen$'\"; tmux send-keys -t o C-a d",
+      "w '[ -f sdone ]'; cat sdone; screen -ls | grep -c Detached; screen -S a -X quit; tmux kill-server",
+    ].join("\n"), t);
+    expect(shown).toBe(" GNU nano 9.4 f.py\ncoloured\nnano=0\ny = 2\ndef f(): pass\n1\n42\nquit\nscreen=0\n1\n");
+  }, 120_000);
 
   it.skipIf(!xplanet)("xplanet renders the Earth lit as it is at a given time and now, whatever the time zone", async () => {
     // Maps (rectangular: longitude across, from -180 at the left) at noon and midnight UTC on the June solstice, the

@@ -31,9 +31,10 @@ Files under a program's licence, by recipe
 
 ports/nx-libs/patches/01-missing-includes.patch
     nx-libs (nxcomp), GPL-2.0-only.
-ports/bash, ports/neomutt, ports/procps, ports/psmisc, ports/wget
-    Edits made in place by build.sh: bash and wget GPL-3.0-or-later (wget with
-    its OpenSSL exception), NeoMutt, procps and psmisc GPL-2.0-or-later.
+ports/bash, ports/neomutt, ports/procps, ports/psmisc, ports/screen, ports/wget
+    Edits made in place by build.sh: bash, screen and wget GPL-3.0-or-later
+    (wget with its OpenSSL exception), NeoMutt, procps and psmisc
+    GPL-2.0-or-later.
 
 Everything else here, among them xplanet's nofork.c and istream-null.h and the
 wait-path lists (*.freeze), is OSSys's own, under GPL-3.0-or-later.
