@@ -45,7 +45,9 @@ if [ -f "$curl_lib" ]; then
 else
   vars+=(NO_CURL=1)
 fi
-quietly build.log make -j"$(nproc)" "${vars[@]}" CFLAGS="-O2 -DCURL_STATICLIB -I$ports/dev/include" LDFLAGS="-L$ports/dev/lib" "${targets[@]}"
+# (Git's own directory first: libarchive's archive.h, in $ports/dev/include since 13 Dec 2026, would
+# otherwise stand in for git's archive.h in builtin/.)
+quietly build.log make -j"$(nproc)" "${vars[@]}" CFLAGS="-O2 -DCURL_STATICLIB -I. -I$ports/dev/include" LDFLAGS="-L$ports/dev/lib" "${targets[@]}"
 
 for name in git git-upload-pack git-receive-pack git-upload-archive; do
   install -m 755 git "$out/bin/$name"
