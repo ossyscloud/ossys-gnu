@@ -33,7 +33,7 @@ source "${OSSYS_ROOT:?the base checkout: pnpm ports sets it}/toolchains/ports/li
 # it is up to date): run here, so that this recipe needs nothing but the base's.
 for r in zlib xorgproto xtrans xcb-proto libxau libxcb libx11 libxext; do OSSYS_PORT_THREADS=1 "$(port "$r")/build.sh"; done
 version=1.3.1
-url=https://deb.debian.org/debian/pool/main/x/xplanet/xplanet_$version.orig.tar.gz
+url=https://snapshot.debian.org/archive/debian/20220811T163507Z/pool/main/x/xplanet/xplanet_$version.orig.tar.gz
 sha=9805b08d43191d8667a2bcc5bd7fc8e3f5d5e3af3b409b0160267060448fa1a6
 dev="$ports/dev-threads" sj="$ports/dev-threads-sjlj"
 linked="$ports/xplanet_$version.orig/src/xplanet"

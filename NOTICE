@@ -42,3 +42,37 @@ ports/bash, ports/neomutt, ports/procps, ports/psmisc, ports/screen, ports/wget
 
 Everything else here, among them xplanet's nofork.c and istream-null.h and the
 wait-path lists (*.freeze), is OSSys's own, under GPL-3.0-or-later.
+
+Programs' licences, by recipe
+
+The licence of what each recipe here builds, as the image carries it (the
+program's own; several where a recipe builds several, or links in
+another's). The base's licences recipe reads this list into
+/usr/share/doc/SOURCES.json and the Source code page; a recipe missing from
+it stops that recipe.
+
+    autotools         GPL-3.0-or-later (m4, autoconf, automake, libtool, autoconf-archive), used only while building: not in the image
+    bash              GPL-3.0-or-later
+    coreutils         GPL-3.0-or-later
+    diffutils         GPL-3.0-or-later
+    findutils         GPL-3.0-or-later
+    git               GPL-2.0-only
+    grep              GPL-3.0-or-later
+    gzip              GPL-3.0-or-later
+    lynx              GPL-2.0-only, OpenSSL permitted
+    make              GPL-3.0-or-later
+    nano              GPL-3.0-or-later
+    neomutt           GPL-2.0-or-later
+    nx-libs           GPL-2.0-only; nxcomp BSD-2-Clause
+    patch             GPL-3.0-or-later
+    perl              Artistic-1.0-Perl OR GPL-1.0-or-later
+    procps            GPL-2.0-or-later; libproc2 LGPL-2.1-or-later
+    psmisc            GPL-2.0-or-later
+    rsync             GPL-3.0-or-later
+    screen            GPL-3.0-or-later
+    sed               GPL-3.0-or-later
+    tar               GPL-3.0-or-later
+    tree              GPL-2.0-or-later
+    wget              GPL-3.0-or-later WITH the OpenSSL exception
+    which             GPL-3.0-or-later
+    xplanet           GPL-2.0-or-later; libjpeg IJG
