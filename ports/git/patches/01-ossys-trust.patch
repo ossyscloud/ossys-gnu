@@ -1,0 +1,272 @@
+Git for OSSys: a repository's own settings that name programs or lead git elsewhere, and its hooks, are used only once the
+user has approved them, by content (OSSys's ADR 0177). These are the calls into ossys-trust.c, which is beside this patch
+in src/, from where the configuration is read (config.c, setup.c for core.worktree), where hooks are found and started
+(hook.c, receive-pack.c) and where a missing command would stop git (hook.c, merge-ll.c); and the command
+"git ossys-trust". GPL-2.0-only, as git.
+--- a/Makefile
++++ b/Makefile
+@@ -1249,6 +1249,7 @@
+ LIB_OBJS += pack-write.o
+ LIB_OBJS += packfile.o
+ LIB_OBJS += packfile-list.o
++LIB_OBJS += ossys-trust.o
+ LIB_OBJS += pager.o
+ LIB_OBJS += parallel-checkout.o
+ LIB_OBJS += parse.o
+--- a/builtin.h
++++ b/builtin.h
+@@ -224,6 +224,7 @@
+ int cmd_mv(int argc, const char **argv, const char *prefix, struct repository *repo);
+ int cmd_name_rev(int argc, const char **argv, const char *prefix, struct repository *repo);
+ int cmd_notes(int argc, const char **argv, const char *prefix, struct repository *repo);
++int cmd_ossys_trust(int argc, const char **argv, const char *prefix, struct repository *repo);
+ int cmd_pack_objects(int argc, const char **argv, const char *prefix, struct repository *repo);
+ int cmd_pack_redundant(int argc, const char **argv, const char *prefix, struct repository *repo);
+ int cmd_patch_id(int argc, const char **argv, const char *prefix, struct repository *repo);
+--- a/builtin/config.c
++++ b/builtin/config.c
+@@ -9,6 +9,7 @@
+ #include "environment.h"
+ #include "gettext.h"
+ #include "ident.h"
++#include "ossys-trust.h"
+ #include "parse-options.h"
+ #include "urlmatch.h"
+ #include "path.h"
+@@ -605,6 +606,8 @@
+ 			    &opts->source, the_repository,
+ 			    &opts->options);
+ 
++	if (!values.nr)
++		ossys_trust_say_left_out(the_repository, key);
+ 	if (!values.nr && display_opts->default_value) {
+ 		struct key_value_info kvi = KVI_INIT;
+ 		struct strbuf *item;
+--- a/builtin/receive-pack.c
++++ b/builtin/receive-pack.c
+@@ -21,6 +21,7 @@
+ #include "odb.h"
+ #include "oid-array.h"
+ #include "oidset.h"
++#include "ossys-trust.h"
+ #include "pack.h"
+ #include "parse-options.h"
+ #include "pkt-line.h"
+@@ -1149,7 +1150,7 @@
+ 		return -1;
+ 	}
+ 
+-	strvec_push(&proc.args, hook_path);
++	ossys_trust_hook_args(the_repository, "proc-receive", hook_path, &proc.args);
+ 	proc.in = -1;
+ 	proc.out = -1;
+ 	proc.trace2_hook_name = "proc-receive";
+--- a/config.c
++++ b/config.c
+@@ -13,6 +13,7 @@
+ #include "branch.h"
+ #include "config.h"
+ #include "dir.h"
++#include "ossys-trust.h"
+ #include "parse.h"
+ #include "convert.h"
+ #include "environment.h"
+@@ -1621,14 +1622,41 @@
+ 	return ret;
+ }
+ 
++/* OSSys: leaves out what a repository's own configuration names and the user has not approved. */
++struct ossys_trust_filter {
++	config_fn_t fn;
++	void *data;
++	const struct config_options *opts;
++};
++
++static int ossys_trust_filter(const char *key, const char *value,
++			      const struct config_context *ctx, void *data)
++{
++	struct ossys_trust_filter *f = data;
++
++	if (ctx->kvi &&
++	    (ctx->kvi->scope == CONFIG_SCOPE_LOCAL || ctx->kvi->scope == CONFIG_SCOPE_WORKTREE) &&
++	    !ossys_trust_config(f->opts->commondir, f->opts->git_dir, key, value))
++		return 0;
++	return f->fn(key, value, ctx, f->data);
++}
++
+ int config_with_options(config_fn_t fn, void *data,
+ 			const struct git_config_source *config_source,
+ 			struct repository *repo,
+ 			const struct config_options *opts)
+ {
+ 	struct config_include_data inc = CONFIG_INCLUDE_INIT;
++	struct ossys_trust_filter filter = { fn, data, opts };
+ 	int ret;
+ 
++	/* (A file named by the caller, as by "git config --local", is read as it is.) */
++	if (opts->commondir &&
++	    !(config_source && (config_source->use_stdin || config_source->file || config_source->blob))) {
++		fn = ossys_trust_filter;
++		data = &filter;
++	}
++
+ 	if (opts->respect_includes) {
+ 		inc.fn = fn;
+ 		inc.data = data;
+@@ -3270,6 +3298,8 @@
+ 
+ 	/* Invalidate the config cache */
+ 	repo_config_clear(r);
++	ossys_trust_wrote(r, config_filename, key, value,
++			  value_pattern == CONFIG_REGEX_NONE);
+ 
+ out_free:
+ 	rollback_lock_file(&lock);
+--- a/git.c
++++ b/git.c
+@@ -7,6 +7,7 @@
+ #include "gettext.h"
+ #include "help.h"
+ #include "object-file.h"
++#include "ossys-trust.h"
+ #include "pager.h"
+ #include "read-cache-ll.h"
+ #include "run-command.h"
+@@ -475,6 +476,13 @@
+ 	const char *prefix;
+ 	int run_setup = (p->option & (RUN_SETUP | RUN_SETUP_GENTLY));
+ 
++	/* OSSys: these show or change what is judged, and use none of it. */
++	if (p->fn == cmd_ossys_trust || p->fn == cmd_config)
++		ossys_trust_set_mode(OSSYS_TRUST_SILENT);
++	/* What the user has these write is the user's own. */
++	if (p->fn == cmd_config || p->fn == cmd_init_db || p->fn == cmd_clone)
++		ossys_trust_own_writes();
++
+ 	help = argc == 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help-all"));
+ 	if (help && (run_setup & RUN_SETUP))
+ 		/* demote to GENTLY to allow 'git cmd -h' outside repo */
+@@ -621,6 +629,7 @@
+ 	{ "mv", cmd_mv, RUN_SETUP | NEED_WORK_TREE },
+ 	{ "name-rev", cmd_name_rev, RUN_SETUP },
+ 	{ "notes", cmd_notes, RUN_SETUP },
++	{ "ossys-trust", cmd_ossys_trust, RUN_SETUP_GENTLY | NO_PARSEOPT },
+ 	{ "pack-objects", cmd_pack_objects, RUN_SETUP },
+ #ifndef WITH_BREAKING_CHANGES
+ 	{ "pack-redundant", cmd_pack_redundant, RUN_SETUP | NO_PARSEOPT | DEPRECATED },
+--- a/hook.c
++++ b/hook.c
+@@ -6,6 +6,7 @@
+ #include "gettext.h"
+ #include "hook.h"
+ #include "hook-list.h"
++#include "ossys-trust.h"
+ #include "parse.h"
+ #include "path.h"
+ #include "run-command.h"
+@@ -60,6 +61,8 @@
+ 		}
+ 		return NULL;
+ 	}
++	if (!ossys_trust_hook(r, name, path.buf))
++		return NULL;
+ 	return path.buf;
+ }
+ 
+@@ -407,6 +410,15 @@
+ 
+ 			command = strmap_get(&cb_data.commands, hname);
+ 			if (!command) {
++				/* OSSys: left out, not missing. */
++				char *key = xstrfmt("hook.%s.command", hname);
++				int left_out = ossys_trust_left_out(key);
++
++				free(key);
++				if (left_out)
++					continue;
++			}
++			if (!command) {
+ 				if (is_disabled)
+ 					warning(_("disabled hook '%s' has no "
+ 						  "command configured"), hname);
+@@ -610,7 +622,8 @@
+ 
+ 	/* Add hook exec paths or commands */
+ 	if (h->kind == HOOK_TRADITIONAL) {
+-		strvec_push(&cp->args, h->u.traditional.path);
++		ossys_trust_hook_args(hook_cb->repository, hook_cb->hook_name,
++				      h->u.traditional.path, &cp->args);
+ 	} else if (h->kind == HOOK_CONFIGURED) {
+ 		/* to enable oneliners, let config-specified hooks run in shell. */
+ 		cp->use_shell = true;
+@@ -787,6 +800,7 @@
+ 	struct hook_cb_data cb_data = {
+ 		.rc = 0,
+ 		.hook_name = hook_name,
++		.repository = r,
+ 		.hook_command_list = hook_list,
+ 		.options = options,
+ 	};
+--- a/hook.h
++++ b/hook.h
+@@ -191,6 +191,7 @@
+ 	/* rc reflects the cumulative failure state */
+ 	int rc;
+ 	const char *hook_name;
++	struct repository *repository;
+ 
+ 	/**
+ 	 * A list of hook commands/paths to run for the 'hook_name' event.
+--- a/merge-ll.c
++++ b/merge-ll.c
+@@ -14,6 +14,7 @@
+ #include "xdiff-interface.h"
+ #include "run-command.h"
+ #include "merge-ll.h"
++#include "ossys-trust.h"
+ #include "quote.h"
+ #include "strbuf.h"
+ #include "gettext.h"
+@@ -382,8 +383,16 @@
+ 		name = merge_attr;
+ 
+ 	for (fn = ll_user_merge; fn; fn = fn->next)
+-		if (!strcmp(fn->name, name))
++		if (!strcmp(fn->name, name)) {
++			/* OSSys: left out, not missing: as if it were not configured. */
++			char *key = xstrfmt("merge.%s.driver", name);
++			int left_out = !fn->cmdline && ossys_trust_left_out(key);
++
++			free(key);
++			if (left_out)
++				break;
+ 			return fn;
++		}
+ 
+ 	for (i = 0; i < ARRAY_SIZE(ll_merge_drv); i++)
+ 		if (!strcmp(ll_merge_drv[i].name, name))
+--- a/setup.c
++++ b/setup.c
+@@ -18,6 +18,7 @@
+ #include "string-list.h"
+ #include "strvec.h"
+ #include "chdir-notify.h"
++#include "ossys-trust.h"
+ #include "path.h"
+ #include "quote.h"
+ #include "trace.h"
+@@ -812,6 +813,14 @@
+ 		FREE_AND_NULL(format->work_tree);
+ 	}
+ 
++	/* OSSys: read here without the configuration's own filter. */
++	if (format->work_tree) {
++		get_common_dir(&sb, gitdir);
++		if (!ossys_trust_config(sb.buf, gitdir, "core.worktree", format->work_tree))
++			FREE_AND_NULL(format->work_tree);
++		strbuf_release(&sb);
++	}
++
+ 	return 0;
+ }
+ 
