@@ -40,8 +40,8 @@ def view_args(view):
 
 
 def scratch():
-    """A directory of this user's in /tmp for the pictures drawn for the window."""
-    path = f"/tmp/.xplanet-{os.getuid()}"
+    """A directory for the pictures drawn for the window, in the part of /tmp that confined programs do not have (OSSys's ADR 0178)."""
+    path = "/tmp/.ossys/xplanet"
     os.makedirs(path, mode=0o700, exist_ok=True)
     return path
 
