@@ -1,8 +1,10 @@
 Git for OSSys: a repository's own settings that name programs or lead git elsewhere, and its hooks, are used only once the
 user has approved them, by content (OSSys's ADR 0177). These are the calls into ossys-trust.c, which is beside this patch
 in src/, from where the configuration is read (config.c, setup.c for core.worktree), where hooks are found and started
-(hook.c, receive-pack.c) and where a missing command would stop git (hook.c, merge-ll.c); and the command
-"git ossys-trust". GPL-2.0-only, as git.
+(hook.c, receive-pack.c), where a missing command would stop git (hook.c, merge-ll.c) and where the state of a paused
+rebase or cherry-pick is used (sequencer.c, rebase.c); and the command "git ossys-trust". Two more files take from
+git's state only what git could have put there: am.c, the options for "git apply", and rerere.c, the paths it writes.
+GPL-2.0-only, as git.
 --- a/Makefile
 +++ b/Makefile
 @@ -1249,6 +1249,7 @@
@@ -23,6 +25,59 @@ in src/, from where the configuration is read (config.c, setup.c for core.worktr
  int cmd_pack_objects(int argc, const char **argv, const char *prefix, struct repository *repo);
  int cmd_pack_redundant(int argc, const char **argv, const char *prefix, struct repository *repo);
  int cmd_patch_id(int argc, const char **argv, const char *prefix, struct repository *repo);
+--- a/builtin/am.c
++++ b/builtin/am.c
+@@ -14,6 +14,7 @@
+ #include "environment.h"
+ #include "gettext.h"
+ #include "hex.h"
++#include "ossys-trust.h"
+ #include "parse-options.h"
+ #include "dir.h"
+ #include "run-command.h"
+@@ -1803,6 +1804,34 @@
+ 	}
+ }
+ 
++/*
++ * OSSys: the options for "git apply" kept in the state are used only if they are
++ * ones "git am" takes and keeps there. Another program could have written others,
++ * and some write files outside the work tree.
++ */
++static void ossys_trust_apply_opts(const struct am_state *state)
++{
++	static const char *const known[] = {
++		"--whitespace=", "--directory=", "--exclude=", "--include=", "-C", "-p"
++	};
++	size_t i, k;
++
++	for (i = 0; i < state->git_apply_opts.nr; i++) {
++		const char *opt = state->git_apply_opts.v[i];
++
++		if (!strcmp(opt, "--ignore-space-change") || !strcmp(opt, "--reject") ||
++		    !strcmp(opt, "--ignore-whitespace") || !strcmp(opt, "--no-ignore-space-change") ||
++		    !strcmp(opt, "--no-ignore-whitespace") || !strcmp(opt, "--no-reject"))
++			continue;
++		for (k = 0; k < ARRAY_SIZE(known); k++)
++			if (starts_with(opt, known[k]))
++				break;
++		if (k == ARRAY_SIZE(known))
++			die(_("%s has an option that git am does not take: %s"),
++			    am_path(state, "apply-opt"), opt);
++	}
++}
++
+ /**
+  * Applies all queued mail.
+  *
+@@ -1814,6 +1843,7 @@
+ {
+ 	struct strbuf sb = STRBUF_INIT;
+ 
++	ossys_trust_apply_opts(state);
+ 	unlink(am_path(state, "dirtyindex"));
+ 
+ 	if (repo_refresh_and_write_index(the_repository, REFRESH_QUIET, 0, 0,
 --- a/builtin/config.c
 +++ b/builtin/config.c
 @@ -9,6 +9,7 @@
@@ -42,6 +97,29 @@ in src/, from where the configuration is read (config.c, setup.c for core.worktr
  	if (!values.nr && display_opts->default_value) {
  		struct key_value_info kvi = KVI_INIT;
  		struct strbuf *item;
+--- a/builtin/rebase.c
++++ b/builtin/rebase.c
+@@ -22,6 +22,7 @@
+ #include "lockfile.h"
+ #include "object-file.h"
+ #include "object-name.h"
++#include "ossys-trust.h"
+ #include "parse-options.h"
+ #include "path.h"
+ #include "commit.h"
+@@ -1420,10 +1421,12 @@
+ 			    oid_to_hex(&options.orig_head->object.oid));
+ 		strbuf_release(&head_msg);
+ 		remove_branch_state(the_repository, 0);
++		ossys_trust_rebase_over(the_repository, 1);
+ 		ret = finish_rebase(&options);
+ 		goto cleanup;
+ 	}
+ 	case ACTION_QUIT: {
++		ossys_trust_rebase_over(the_repository, 1);
+ 		save_autostash(state_dir_path("autostash", &options));
+ 		if (options.type == REBASE_MERGE) {
+ 			struct replay_opts replay = REPLAY_OPTS_INIT;
 --- a/builtin/receive-pack.c
 +++ b/builtin/receive-pack.c
 @@ -21,6 +21,7 @@
@@ -245,6 +323,139 @@ in src/, from where the configuration is read (config.c, setup.c for core.worktr
  
  	for (i = 0; i < ARRAY_SIZE(ll_merge_drv); i++)
  		if (!strcmp(ll_merge_drv[i].name, name))
+--- a/rerere.c
++++ b/rerere.c
+@@ -19,6 +19,7 @@
+ #include "path.h"
+ #include "pathspec.h"
+ #include "object-file.h"
++#include "symlinks.h"
+ #include "odb.h"
+ #include "strmap.h"
+ 
+@@ -197,6 +198,20 @@
+  * work on (i.e. what is left by the previous invocation of "git
+  * rerere" during the current conflict resolution session).
+  */
++/*
++ * OSSys: a path in MERGE_RR is written to, so it must be one git could have put
++ * there: in the work tree, and not through a link. Another program could have
++ * written any other (see ossys-trust.c).
++ */
++static int ossys_trust_path(const char *path)
++{
++	struct stat st;
++
++	return verify_path(path, S_IFREG) &&
++	       !has_symlink_leading_path(path, strlen(path)) &&
++	       (lstat(path, &st) || !S_ISLNK(st.st_mode));
++}
++
+ static void read_rr(struct repository *r, struct string_list *rr)
+ {
+ 	struct strbuf buf = STRBUF_INIT;
+@@ -226,6 +241,10 @@
+ 		}
+ 		if (*(path++) != '\t')
+ 			die(_("corrupt MERGE_RR"));
++		if (!ossys_trust_path(path)) {
++			warning(_("MERGE_RR names a file outside the work tree, which is left alone"));
++			continue;
++		}
+ 		buf.buf[hexsz] = '\0';
+ 		id = new_rerere_id_hex(buf.buf);
+ 		id->variant = variant;
+--- a/sequencer.c
++++ b/sequencer.c
+@@ -13,6 +13,7 @@
+ #include "dir.h"
+ #include "object-file.h"
+ #include "object-name.h"
++#include "ossys-trust.h"
+ #include "odb.h"
+ #include "object.h"
+ #include "pager.h"
+@@ -432,6 +433,8 @@
+ 	struct strbuf buf = STRBUF_INIT;
+ 	int ret = 0;
+ 
++	if (is_rebase_i(opts))
++		ossys_trust_rebase_over(the_repository, 0);
+ 	if (is_rebase_i(opts) &&
+ 	    strbuf_read_file(&buf, rebase_path_refs_to_delete(), 0) > 0) {
+ 		char *p = buf.buf;
+@@ -3113,6 +3116,9 @@
+ 			todo_list->done_nr = count_commands(&done);
+ 		else
+ 			todo_list->done_nr = 0;
++		for (int i = 0; i < done.nr; i++)
++			if (done.items[i].command == TODO_EXEC)
++				ossys_trust_had_exec();
+ 
+ 		todo_list->total_nr = todo_list->done_nr
+ 			+ count_commands(todo_list);
+@@ -5139,6 +5145,21 @@
+ 	unlink(rebase_path_amend());
+ 	unlink(rebase_path_patch());
+ 
++	/* OSSys: asked about before the first step, all together, and judged again as each is run. */
++	for (int i = todo_list->current; i < todo_list->nr; i++) {
++		struct todo_item *item = todo_list->items + i;
++		char *command;
++		int known;
++
++		if (item->command != TODO_EXEC)
++			continue;
++		command = xstrndup(todo_item_get_arg(todo_list, item), item->arg_len);
++		known = ossys_trust_exec(r, command);
++		free(command);
++		if (!known)
++			break;
++	}
++
+ 	while (todo_list->current < todo_list->nr) {
+ 		struct todo_item *item = todo_list->items + todo_list->current;
+ 		const char *arg = todo_item_get_arg(todo_list, item);
+@@ -5184,16 +5205,19 @@
+ 				return 0;
+ 		} else if (item->command == TODO_EXEC) {
+ 			char *end_of_arg = (char *)(arg + item->arg_len);
+-			int saved = *end_of_arg;
++			int saved = *end_of_arg, known;
+ 
+ 			if (!opts->verbose)
+ 				term_clear_line();
+ 			*end_of_arg = '\0';
+-			res = do_exec(r, arg, opts->quiet);
++			known = ossys_trust_exec(r, arg);
++			res = known ? do_exec(r, arg, opts->quiet) :
++				error(_("this rebase's list has a command you have not approved, which was not run.\n"
++					"To see and approve it: git ossys-trust. To take it out: git rebase --edit-todo"));
+ 			*end_of_arg = saved;
+ 
+ 			if (res) {
+-				if (opts->reschedule_failed_exec)
++				if (opts->reschedule_failed_exec || !known)
+ 					reschedule = 1;
+ 			}
+ 			check_todo = 1;
+@@ -5592,6 +5616,8 @@
+ 
+ 	if (read_populate_opts(opts))
+ 		return -1;
++	if (opts->strategy && !ossys_trust_strategy(r, opts->strategy))
++		return error(_("the merge strategy kept here is a program you have not approved: see git ossys-trust"));
+ 	if (is_rebase_i(opts)) {
+ 		if ((res = read_populate_todo(r, &todo_list, opts)))
+ 			goto release_todo_list;
+@@ -6768,6 +6794,7 @@
+ 		todo_list_release(&new_todo);
+ 		return error_errno(_("could not write '%s'"), todo_file);
+ 	}
++	ossys_trust_own_rebase(r, commands, opts->strategy);
+ 
+ 	res = -1;
+ 
 --- a/setup.c
 +++ b/setup.c
 @@ -18,6 +18,7 @@

@@ -12,6 +12,12 @@
  * so there is no gap between what is checked and what is used. Which settings
  * are judged: config-keys.txt of the recipe, made into ossys-trust-keys.h.
  *
+ * So are the commands kept in the state of a paused rebase, which are its "exec"
+ * lines, and a merge strategy that is not git's own, kept there or in a
+ * cherry-pick's. What the user gave this rebase with -x is approved as it is
+ * given; what was typed in the editor is asked about once, since a file another
+ * program can write does not say who wrote it.
+ *
  * GPL-2.0-only, as git is.
  */
 #define USE_THE_REPOSITORY_VARIABLE
@@ -52,9 +58,12 @@ static const struct { const char *section, *name; } judged[] = {
 #include "ossys-trust-keys.h"
 };
 
-/* A setting or a hook, as found. */
+#define EXEC "rebase exec"
+#define STRATEGY "merge strategy"
+
+/* A setting, a hook or a command of a paused rebase, as found. */
 struct item {
-	char *what;		/* "core.pager", "hook pre-commit" */
+	char *what;		/* "core.pager", "hook pre-commit", EXEC, STRATEGY */
 	char *digest;
 	char *shown;		/* the value, or the hook's path; not yet escaped */
 	char *text;		/* a hook's content */
@@ -68,6 +77,8 @@ static enum ossys_trust_mode mode;
 static int own_writes, looking;
 static struct strset approved = STRSET_INIT, refused = STRSET_INIT;
 static struct strset left_out = STRSET_INIT;
+static struct strset with_exec = STRSET_INIT;	/* repositories, as in the file */
+static int had_exec;		/* the rebase under way has or had such a line */
 
 void ossys_trust_set_mode(enum ossys_trust_mode m)
 {
@@ -80,6 +91,26 @@ void ossys_trust_own_writes(void)
 }
 
 /* -- What is judged -- */
+
+/* Whether git has this merge strategy itself: any other is a program, git-merge-<name>, or a path. */
+static int own_strategy(const char *name, size_t len)
+{
+	static const char *const own[] = {
+		"ort", "recursive", "resolve", "octopus", "ours", "subtree"
+	};
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(own); i++)
+		if (strlen(own[i]) == len && !memcmp(own[i], name, len))
+			return 1;
+	return 0;
+}
+
+/* Left out, these stop git, where it goes on without a setting or a hook. */
+static int stops(const char *what)
+{
+	return !strcmp(what, EXEC) || !strcmp(what, STRATEGY);
+}
 
 static int is_judged(const char *key, const char *value)
 {
@@ -106,6 +137,16 @@ static int is_judged(const char *key, const char *value)
 		return git_parse_maybe_bool(value) < 0;
 	if (!strcmp(name, "sslverify"))
 		return git_parse_maybe_bool(value) != 1;
+	if (!strcmp(key, "pull.twohead")) {
+		while (*(value += strspn(value, " "))) {
+			size_t len = strcspn(value, " ");
+
+			if (!own_strategy(value, len))
+				return 1;
+			value += len;
+		}
+		return 0;
+	}
 	if (starts_with(key, "protocol."))
 		return !!strcmp(value, "never");
 	if (starts_with(key, "submodule.") && !strcmp(name, "update"))
@@ -296,6 +337,8 @@ static void load(void)
 			continue;
 		*tab = '\0';
 		strset_add(set, rest);
+		if (skip_prefix(tab + 1, EXEC "\t", &rest))
+			strset_add(&with_exec, rest);
 	}
 	if (f)
 		fclose(f);
@@ -461,6 +504,60 @@ static void add_hook(struct items *list, const char *repo, const char *name,
 	strbuf_release(&full);
 }
 
+static void add_state(struct items *list, const char *repo, const char *what,
+		      const char *text)
+{
+	if (strcmp(what, STRATEGY) || !own_strategy(text, strlen(text)))
+		add_item(list, what, config_digest(repo, what, text), text, NULL);
+}
+
+static int look_at_opts(const char *key, const char *value,
+			const struct config_context *ctx UNUSED, void *data)
+{
+	struct look *l = data;
+
+	if (value && !strcmp(key, "options.strategy"))
+		add_state(l->list, l->repo, STRATEGY, value);
+	return 0;
+}
+
+/* The commands in the state of a paused rebase or cherry-pick, read as sequencer.c reads them. */
+static void find_state(struct look *l)
+{
+	struct strbuf path = STRBUF_INIT, text = STRBUF_INIT;
+	char *p, *next;
+
+	strbuf_addf(&path, "%s/rebase-merge/git-rebase-todo", l->gitdir);
+	strbuf_read_file(&text, path.buf, 0);
+	for (p = text.buf; *p; p = next) {
+		char *eol = strchrnul(p, '\n');
+
+		next = *eol ? eol + 1 : eol;
+		if (p != eol && eol[-1] == '\r')
+			eol--;
+		*eol = '\0';
+		p += strspn(p, " \t");
+		if (!skip_prefix(p, "exec", (const char **)&p) &&
+		    !skip_prefix(p, "x", (const char **)&p))
+			continue;
+		if (*p == ' ' || *p == '\t')
+			add_state(l->list, l->repo, EXEC, p + strspn(p, " \t"));
+	}
+	strbuf_reset(&path);
+	strbuf_addf(&path, "%s/rebase-merge/strategy", l->gitdir);
+	strbuf_reset(&text);
+	if (strbuf_read_file(&text, path.buf, 0) > 0) {
+		strbuf_trim_trailing_newline(&text);
+		add_state(l->list, l->repo, STRATEGY, text.buf);
+	}
+	strbuf_reset(&path);
+	strbuf_addf(&path, "%s/sequencer/opts", l->gitdir);
+	if (!access(path.buf, R_OK))
+		git_config_from_file(look_at_opts, path.buf, l);
+	strbuf_release(&path);
+	strbuf_release(&text);
+}
+
 static void find_all(struct items *list, const char *repo,
 		     const char *commondir, const char *gitdir)
 {
@@ -479,6 +576,7 @@ static void find_all(struct items *list, const char *repo,
 		look_in(&l, commondir, path.buf);
 	}
 	looking--;
+	find_state(&l);
 
 	strbuf_reset(&path);
 	if (!l.hooks) {
@@ -632,7 +730,7 @@ static int ask(const char *repo, const char *commondir, const char *gitdir,
 	struct items all = { 0 }, list = { 0 };
 	struct strbuf out = STRBUF_INIT, text = STRBUF_INIT;
 	size_t i;
-	int yes;
+	int yes, stop = 0;
 
 	find_all(&all, repo, commondir, gitdir);
 	if (one->text)
@@ -648,6 +746,7 @@ static int ask(const char *repo, const char *commondir, const char *gitdir,
 			continue;
 		ALLOC_GROW(list.v, list.nr + 1, list.alloc);
 		list.v[list.nr++] = all.v[i];
+		stop |= stops(all.v[i].what);
 		if (list.nr <= SHOWN_ITEMS) {
 			strbuf_addstr(&out, "    ");
 			add_item_shown(&out, &all.v[i], SHOWN_VALUE);
@@ -656,8 +755,11 @@ static int ask(const char *repo, const char *commondir, const char *gitdir,
 	if (list.nr > SHOWN_ITEMS)
 		strbuf_addf(&out, _("    and %"PRIuMAX" more: \"git ossys-trust\" shows them all\n"),
 			    (uintmax_t)(list.nr - SHOWN_ITEMS));
-	strbuf_addstr(&out, _("They would run with all your rights. If you do not know them, say no: git goes on\n"
-			      "without them, and asks again only if they change. Use them? [y/N] "));
+	strbuf_addstr(&out, stop ?
+		      _("They would run with all your rights. If you do not know them, say no: git stops at such a\n"
+			"command of a rebase, goes on without the rest, and asks again only if they change. Use them? [y/N] ") :
+		      _("They would run with all your rights. If you do not know them, say no: git goes on\n"
+			"without them, and asks again only if they change. Use them? [y/N] "));
 	yes = answer(out.buf);
 	if (yes >= 0)
 		decide(repo, &all, &list, yes);
@@ -709,7 +811,7 @@ static int allowed(const char *repo, const char *commondir, const char *gitdir,
 			ask(repo, commondir, gitdir, it);
 			if (strset_contains(&approved, it->digest))
 				return 1;
-		} else if (mode == OSSYS_TRUST_NORMAL) {
+		} else if (mode == OSSYS_TRUST_NORMAL && !stops(it->what)) {
 			say(repo, it->what);
 		}
 	}
@@ -736,6 +838,99 @@ int ossys_trust_config(const char *commondir, const char *gitdir,
 	free(it.digest);
 	strbuf_release(&repo);
 	return ret;
+}
+
+/* -- A paused rebase -- */
+
+static int judge_state(struct repository *r, const char *what, const char *text)
+{
+	struct strbuf repo = STRBUF_INIT;
+	struct item it = { 0 };
+	int ret;
+
+	if (confined())
+		return 1;
+	/* (!Git uses nothing of the kind, approved or not.) */
+	if (quiet())
+		return 0;
+	strbuf_realpath(&repo, repo_get_common_dir(r), 1);
+	it.what = (char *)what;
+	it.shown = (char *)text;
+	it.digest = config_digest(repo.buf, what, text);
+	ret = allowed(repo.buf, repo_get_common_dir(r), repo_get_git_dir(r), &it);
+	free(it.digest);
+	strbuf_release(&repo);
+	return ret;
+}
+
+int ossys_trust_exec(struct repository *r, const char *command)
+{
+	had_exec = 1;
+	return judge_state(r, EXEC, command);
+}
+
+int ossys_trust_strategy(struct repository *r, const char *strategy)
+{
+	return own_strategy(strategy, strlen(strategy)) ||
+	       judge_state(r, STRATEGY, strategy);
+}
+
+void ossys_trust_own_rebase(struct repository *r, const struct string_list *commands,
+			    const char *strategy)
+{
+	struct strbuf repo = STRBUF_INIT;
+	struct items list = { 0 };
+	size_t i;
+	int other = strategy && !own_strategy(strategy, strlen(strategy));
+
+	if ((!commands->nr && !other) || confined())
+		return;
+	strbuf_realpath(&repo, repo_get_common_dir(r), 1);
+	load();
+	for (i = 0; i < commands->nr; i++) {
+		/* (As it will be read back from the list: without the white space at its ends.) */
+		char *text = xstrdup(commands->items[i].string);
+		size_t len = strlen(text);
+
+		while (len && isspace(text[len - 1]))
+			text[--len] = '\0';
+		add_state(&list, repo.buf, EXEC, text + strspn(text, " \t"));
+		free(text);
+	}
+	if (list.nr) {
+		had_exec = 1;
+		keep(repo.buf, EXEC, "yes", &list);
+	}
+	for (i = 0; i < list.nr; i++)
+		strset_add(&approved, list.v[i].digest);
+	free_items(&list);
+	if (other) {
+		add_state(&list, repo.buf, STRATEGY, strategy);
+		keep(repo.buf, STRATEGY, "yes", &list);
+		strset_add(&approved, list.v[0].digest);
+		free_items(&list);
+	}
+	strbuf_release(&repo);
+}
+
+void ossys_trust_had_exec(void)
+{
+	had_exec = 1;
+}
+
+void ossys_trust_rebase_over(struct repository *r, int look)
+{
+	struct strbuf repo = STRBUF_INIT, field = STRBUF_INIT;
+
+	if ((!had_exec && !look) || confined())
+		return;
+	strbuf_realpath(&repo, repo_get_common_dir(r), 1);
+	load();
+	add_field(&field, repo.buf);
+	if (had_exec || strset_contains(&with_exec, field.buf + 1))
+		keep(repo.buf, EXEC, NULL, NULL);
+	strbuf_release(&repo);
+	strbuf_release(&field);
 }
 
 int ossys_trust_left_out(const char *key)
@@ -986,7 +1181,7 @@ int cmd_ossys_trust(int argc, const char **argv, const char *prefix,
 	load();
 	find_all(&all, repo.buf, repo_get_common_dir(r), repo_get_git_dir(r));
 	add_repo_shown(&out, repo.buf, 0);
-	printf(all.nr ? _("%s\n") : _("%s: no settings that name programs or other places, and no hooks\n"), out.buf);
+	printf(all.nr ? _("%s\n") : _("%s: no settings that name programs or other places, no hooks, and no commands of a paused rebase\n"), out.buf);
 	for (i = 0; i < all.nr; i++) {
 		show_item(&all.v[i]);
 		if (!strset_contains(&approved, all.v[i].digest)) {
