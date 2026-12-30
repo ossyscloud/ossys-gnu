@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # NeoMutt 2026-06-16 (GPL-2.0-or-later), the mail reader, as /usr/bin/neomutt. A separate program, shipped with
-# its licence in /usr/share/doc/neomutt and SOURCE there naming what it was built from. One fix (below).
+# its licence in /usr/share/doc/neomutt and SOURCE there naming what it was built from. One fix and one change (below).
 #
 #   - IMAP, POP, SMTP and Maildir/mbox/MH; TLS by OpenSSL 3.5.9 (toolchains/ports/openssl, unthreaded), the
 #     certificates /etc/ssl's (cert.pem, the bundle the curl recipe installs). IMAP, POP and SMTP over TLS go
@@ -47,6 +47,19 @@ grep -q '^#define USE_SSL_OPENSSL 1' config.h || { echo "port: neomutt: configur
 # returning nothing. Harmless on other machines; WebAssembly traps on the call (wasm-ld warns of it).
 grep -q '^int index_adjust_sort_threads' index/private.h
 sed -i 's/^int index_adjust_sort_threads/void index_adjust_sort_threads/' index/private.h
+# One change: its temporary files (messages being written, attachments shown, a mailbox as it is written back) go in
+# /tmp/.ossys/neomutt, in the part of /tmp that confined programs do not have (OSSys's ADR 0178), unless $TMPDIR or the user's
+# `set tmp_dir` says otherwise. Not --with-tmpdir: NeoMutt ends if it cannot make its directory, and run by a confined
+# program it cannot make this one, so it keeps to /tmp there.
+python3 - <<'EOT'
+text = open("main.c").read()
+after = '    config_str_set_initial(cs, "tmp_dir", env_tmp);\n'
+assert text.count(after) == 1
+open("main.c", "w").write(text.replace(after, after + """  else if (((mkdir("/tmp/.ossys", S_IRWXU) == 0) || (errno == EEXIST)) &&
+           (mutt_file_mkdir("/tmp/.ossys/neomutt", S_IRWXU) == 0))
+    config_str_set_initial(cs, "tmp_dir", "/tmp/.ossys/neomutt"); // OSSys
+"""))
+EOT
 quietly build.log make -j"$(nproc)" neomutt
 grep -q 'signature mismatch' build.log && { grep -A2 'signature mismatch' build.log >&2; echo "port: neomutt: a function is called with the wrong type" >&2; exit 1; }
 install -D -m 755 neomutt "$out/usr/bin/neomutt"
@@ -67,8 +80,9 @@ may have the complete source of this program:
   $url
   SHA-256 $sha
 
-built as OSSys's components/ossys-gnu/ports/neomutt/build.sh says, with one change: index/private.h declares
-index_adjust_sort_threads() as returning void, as index.c defines it. mutt_oauth2.py's first line names /bin/python.
+built as OSSys's components/ossys-gnu/ports/neomutt/build.sh says, with two changes: index/private.h declares
+index_adjust_sort_threads() as returning void, as index.c defines it; and main.c (30 December 2026) keeps temporary
+files in /tmp/.ossys/neomutt where it can, unless \$TMPDIR or tmp_dir is set. mutt_oauth2.py's first line names /bin/python.
 Linked in: ncurses 6.6 (MIT), OpenSSL 3.5.9 (Apache-2.0), zlib.
 EOT
 mark_built neomutt
