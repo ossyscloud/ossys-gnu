@@ -5,7 +5,7 @@
 #
 # Patched (ADR 0177): a repository's own settings that name programs or lead git elsewhere, and its hooks, are used only
 # once the user has approved them, by content: patches/01-ossys-trust.patch (the calls), src/ossys-trust.[ch] (the rest, and
-# the command `git ossys-trust`) and config-keys.txt (which settings: every one git documents has its word there, and this
+# the command `git ossys-trust`; the commands of a paused rebase too) and config-keys.txt (which settings: every one git documents has its word there, and this
 # recipe stops at one that has none).
 #
 # One binary: the built-in commands are inside `git`, so there are no dashed copies
@@ -118,8 +118,8 @@ sha1dc under MIT (sha1dc.LICENSE.txt) and reftable under BSD-3-Clause (reftable.
   The release:  $url
                 SHA-256 $sha
 
-OSSys's change is that a repository's own settings that name programs, and its hooks, are used only once the user has
-approved them: ossys/patches/01-ossys-trust.patch (patch -p1 in the release's directory applies it), with the files of
+OSSys's change is that a repository's own settings that name programs, its hooks and the commands kept in a paused
+rebase are used only once the user has approved them: ossys/patches/01-ossys-trust.patch (patch -p1 in the release's directory applies it), with the files of
 ossys/src copied beside the release's, under git's own licence (GPL-2.0-only). ossys/config-keys.txt says which settings.
 It was compiled by ossys/build.sh (OSSys's components/ossys-gnu/ports/git/build.sh, copied here), which gives the make variables (NO_MMAP, NO_PTHREADS, NO_OPENSSL and the rest) and says why.
 

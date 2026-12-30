@@ -9,6 +9,7 @@
 
 struct repository;
 struct strbuf;
+struct string_list;
 struct strvec;
 
 enum ossys_trust_mode {
@@ -40,6 +41,27 @@ int ossys_trust_hook(struct repository *r, const char *name, const char *path);
  */
 void ossys_trust_hook_args(struct repository *r, const char *name,
 			   const char *path, struct strvec *args);
+
+/*
+ * Whether git may run this "exec" line of a rebase's list, or use this merge
+ * strategy, kept in the state of a rebase or a cherry-pick. May ask. The caller
+ * stops if not: a step left out unseen would change what the rebase means.
+ */
+int ossys_trust_exec(struct repository *r, const char *command);
+int ossys_trust_strategy(struct repository *r, const char *strategy);
+
+/* What the user gave a rebase on its command line, with -x and -s, is approved for it. */
+void ossys_trust_own_rebase(struct repository *r, const struct string_list *commands,
+			    const char *strategy);
+
+/* The rebase has run such a line already, in this process or one before. */
+void ossys_trust_had_exec(void);
+
+/*
+ * It has ended: what was approved of its lines goes, so that they cannot be put
+ * into a later one. If it is not known to have had any, only with `look`.
+ */
+void ossys_trust_rebase_over(struct repository *r, int look);
 
 /*
  * From here on what this process writes to its repository's configuration is

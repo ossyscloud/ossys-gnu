@@ -543,7 +543,7 @@ ok pull.autoStash
 ok pull.ff
 ok pull.octopus
 ok pull.rebase
-ok pull.twohead
+ask pull.twohead
 ok push.autoSetupRemote
 ok push.default
 ok push.followTags
